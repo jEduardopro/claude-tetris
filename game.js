@@ -237,6 +237,7 @@ function drawNext() {
 }
 
 function endGame() {
+  if (gameOver) return;
   gameOver = true;
   cancelAnimationFrame(animId);
   overlayTitle.textContent = 'GAME OVER';
@@ -271,6 +272,9 @@ function loop(ts) {
     }
   }
   draw();
+  // lockPiece() above may have ended the game; stop scheduling frames so pieces
+  // don't keep spawning and stacking behind the overlay.
+  if (gameOver) return;
   animId = requestAnimationFrame(loop);
 }
 
