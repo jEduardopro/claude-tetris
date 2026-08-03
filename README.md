@@ -25,6 +25,7 @@ Implementación del clásico **Tetris** en JavaScript vanilla, usando HTML5 Canv
   - [Tecnologías](#tecnologías)
   - [Estructura del proyecto](#estructura-del-proyecto)
   - [Personalización](#personalización)
+  - [Automatización con Claude](#automatización-con-claude)
   - [Licencia](#licencia)
 
 ---
@@ -178,6 +179,47 @@ Algunos parámetros fáciles de tunear en `game.js`:
 | `dropInterval` | Velocidad inicial de caída en ms         | `1000`                |
 
 > Si cambias `COLS`, `ROWS` o `BLOCK`, recuerda ajustar también `width` y `height` del `<canvas id="board">` en `index.html` para que coincida (`COLS × BLOCK` × `ROWS × BLOCK`).
+
+---
+
+## Automatización con Claude
+
+El repositorio tiene tres workflows de GitHub Actions que usan
+[`anthropics/claude-code-action`](https://github.com/anthropics/claude-code-action). Los tres se
+autentican con el mismo secret, `CLAUDE_CODE_OAUTH_TOKEN`.
+
+| Workflow                    | Se dispara con                                | Qué hace                                                                       |
+| --------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
+| `claude.yml`                | Un comentario, issue o review con `@claude`    | Asistente a demanda: responde, investiga o implementa lo que se le pida         |
+| `claude-code-review.yml`    | Cualquier pull request abierto o actualizado   | Revisión automática de código sobre el diff del PR                              |
+| `claude-issue-triage.yml`   | Un issue nuevo, o la edición de su descripción | Clasifica el issue con labels y publica un comentario con el diagnóstico técnico |
+
+### Triage de issues
+
+Al abrir un issue —o al editar su cuerpo— Claude lee el código, elige labels del set del
+repositorio y publica un único comentario en español con secciones fijas: resumen del problema,
+archivos y líneas implicados, causa raíz probable, enfoque de solución propuesto, invariantes de
+`CLAUDE.md` a respetar, riesgos y criterios de aceptación. Ese comentario es el punto de partida
+para implementar la solución después.
+
+El triage es de solo lectura sobre el repositorio: no puede editar archivos ni hacer commits, y
+sus únicos efectos son los labels y el comentario. Los comentarios llevan el marcador oculto
+`<!-- claude-triage -->`; si el issue se edita, el nuevo diagnóstico indica que reemplaza al
+anterior.
+
+### Labels
+
+Además de los labels por defecto de GitHub, el repositorio usa prefijos:
+
+| Prefijo       | Valores                                                        | Para qué sirve                          |
+| ------------- | -------------------------------------------------------------- | --------------------------------------- |
+| `area:`       | `gameplay`, `rendering`, `input`, `loop`, `ui`, `ci`           | Qué parte del código está implicada     |
+| `priority:`   | `high`, `medium`, `low`                                        | Urgencia                                |
+| `complexity:` | `small`, `medium`, `large`                                     | Tamaño estimado del cambio              |
+| `triage:`     | `needs-info`                                                   | El reporte no tiene datos para actuar   |
+
+También existen `regression`, `refactor` y `claude` (este último es el `label_trigger` del action,
+sirve para pasarle un issue ya diagnosticado a Claude para que lo implemente).
 
 ---
 
