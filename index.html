@@ -55,6 +55,23 @@
       <div class="overlay-box">
         <p id="overlay-title">GAME OVER</p>
         <p id="overlay-score"></p>
+
+        <form id="name-form" class="name-form hidden" autocomplete="off">
+          <label class="label" for="player-name">Tu nombre</label>
+          <input type="text" id="player-name" maxlength="12" placeholder="Jugador" />
+          <button type="submit" id="save-score-btn">Guardar</button>
+        </form>
+
+        <div class="records">
+          <span class="label">Récords</span>
+          <ol id="highscores"></ol>
+          <div class="record-stats">
+            <span>Mejor combo: <strong id="best-combo">0</strong></span>
+            <span>Líneas máximas: <strong id="best-lines">0</strong></span>
+          </div>
+          <button type="button" id="reset-scores-btn">Reiniciar récords</button>
+        </div>
+
         <button id="restart-btn">Reiniciar</button>
       </div>
     </div>
