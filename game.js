@@ -36,6 +36,10 @@ const LINE_SCORES = [0, 100, 300, 500, 800];
 const THEME_STORAGE_KEY = 'tetris-theme';
 const GRID_COLORS = { dark: '#22222e', light: '#d8d8e6' };
 
+const START_LEVEL_STORAGE_KEY = 'tetris-start-level';
+const MIN_START_LEVEL = 1;
+const MAX_START_LEVEL = 10;
+
 const canvas = document.getElementById('board');
 const ctx = canvas.getContext('2d');
 const nextCanvas = document.getElementById('next-canvas');
@@ -48,11 +52,59 @@ const overlayTitle = document.getElementById('overlay-title');
 const overlayScore = document.getElementById('overlay-score');
 const restartBtn = document.getElementById('restart-btn');
 const themeToggle = document.getElementById('theme-toggle');
+const pauseMenu = document.getElementById('pause-menu');
+const resumeBtn = document.getElementById('resume-btn');
+const pauseRestartBtn = document.getElementById('pause-restart-btn');
+const controlsToggle = document.getElementById('controls-toggle');
+const pauseControls = document.getElementById('pause-controls');
+const startLevelSelect = document.getElementById('start-level');
 
-let board, current, next, score, lines, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
+let board, current, next, score, lines, baseLevel, level, paused, gameOver, lastTime, dropAccum, dropInterval, animId;
 
 // Theme is UI state, not game state: it lives outside init() so restarting the game doesn't reset it.
 let theme = localStorage.getItem(THEME_STORAGE_KEY) === 'light' ? 'light' : 'dark';
+
+// Start level is a persisted setting, not game state: it lives outside init() so restarting
+// the game keeps the chosen value and applies it to the new game.
+let startLevel = readStartLevel();
+
+// localStorage throws in some sandboxed contexts (private mode, file:// with strict settings), and
+// this read runs at load time: a throw here would take the whole script down.
+function readStartLevel() {
+  try {
+    return clampStartLevel(parseInt(localStorage.getItem(START_LEVEL_STORAGE_KEY), 10));
+  } catch (err) {
+    return MIN_START_LEVEL;
+  }
+}
+
+function persistStartLevel() {
+  try {
+    localStorage.setItem(START_LEVEL_STORAGE_KEY, startLevel);
+  } catch (err) {
+    // Setting still applies to this session; it just won't survive a reload.
+  }
+}
+
+function clampStartLevel(n) {
+  if (!Number.isFinite(n)) return MIN_START_LEVEL;
+  return Math.min(MAX_START_LEVEL, Math.max(MIN_START_LEVEL, Math.floor(n)));
+}
+
+function levelDropInterval(lvl) {
+  return Math.max(100, 1000 - (lvl - 1) * 90);
+}
+
+// Build the options here so the 1-10 range lives in one place only.
+function fillStartLevelOptions() {
+  for (let n = MIN_START_LEVEL; n <= MAX_START_LEVEL; n++)
+    startLevelSelect.add(new Option(n, n));
+}
+
+function applyStartLevel(n) {
+  startLevel = clampStartLevel(n);
+  startLevelSelect.value = String(startLevel);
+}
 
 function applyTheme(t) {
   theme = t;
@@ -129,8 +181,8 @@ function clearLines() {
   if (cleared) {
     lines += cleared;
     score += (LINE_SCORES[cleared] || 0) * level;
-    level = Math.floor(lines / 10) + 1;
-    dropInterval = Math.max(100, 1000 - (level - 1) * 90);
+    level = baseLevel + Math.floor(lines / 10);
+    dropInterval = levelDropInterval(level);
     updateHUD();
   }
 }
@@ -269,17 +321,38 @@ function endGame() {
   overlay.classList.remove('hidden');
 }
 
+// Game input is swallowed while the menu is open, so any focused control — a menu button, or the
+// theme switch and restart button behind the overlay — would keep reacting to Space/Enter/arrows
+// instead. Drop focus whenever the menu opens or closes.
+function blurActiveControl() {
+  const active = document.activeElement;
+  if (active && active !== document.body && typeof active.blur === 'function') active.blur();
+}
+
+function setControlsExpanded(expanded) {
+  pauseControls.classList.toggle('hidden', !expanded);
+  controlsToggle.setAttribute('aria-expanded', String(expanded));
+  controlsToggle.textContent = expanded ? 'Ocultar controles' : 'Ver controles';
+}
+
+function closePauseMenu() {
+  // Blur before hiding: once the menu is display:none the browser has already moved focus away.
+  blurActiveControl();
+  pauseMenu.classList.add('hidden');
+  setControlsExpanded(false);
+}
+
 function togglePause() {
   if (gameOver) return;
   paused = !paused;
   if (!paused) {
+    closePauseMenu();
     lastTime = performance.now();
     loop(lastTime);
   } else {
     cancelAnimationFrame(animId);
-    overlayTitle.textContent = 'PAUSA';
-    overlayScore.textContent = '';
-    overlay.classList.remove('hidden');
+    blurActiveControl();
+    pauseMenu.classList.remove('hidden');
   }
 }
 
@@ -306,23 +379,35 @@ function init() {
   board = createBoard();
   score = 0;
   lines = 0;
-  level = 1;
+  // Snapshot the setting: changing it mid-game must not retro-apply to the running game.
+  baseLevel = startLevel;
+  level = baseLevel;
   paused = false;
   gameOver = false;
-  dropInterval = 1000;
+  dropInterval = levelDropInterval(level);
   dropAccum = 0;
   lastTime = performance.now();
   next = randomPiece();
   spawn();
   updateHUD();
   overlay.classList.add('hidden');
+  closePauseMenu();
   cancelAnimationFrame(animId);
   animId = requestAnimationFrame(loop);
 }
 
 document.addEventListener('keydown', e => {
-  if (e.code === 'KeyP') { togglePause(); return; }
-  if (paused || gameOver) return;
+  // Keys already consumed elsewhere (a native select popup dismissing itself with Escape, its
+  // typeahead) must not also toggle the pause state behind the menu.
+  const consumed = e.defaultPrevented || pauseMenu.contains(e.target);
+  if (!consumed && (e.code === 'KeyP' || e.code === 'Escape')) { togglePause(); return; }
+  if (paused || gameOver) {
+    // Menu controls keep DOM focus while open: without this, the hard-drop key would activate
+    // the focused button instead of being ignored as game input. Space still reaches the menu
+    // itself so the buttons keep their standard keyboard behaviour.
+    if (paused && e.code === 'Space' && !pauseMenu.contains(e.target)) e.preventDefault();
+    return;
+  }
   switch (e.code) {
     case 'ArrowLeft':
       if (!collide(current.shape, current.x - 1, current.y)) current.x--;
@@ -345,8 +430,33 @@ document.addEventListener('keydown', e => {
   updateHUD();
 });
 
-restartBtn.addEventListener('click', init);
+restartBtn.addEventListener('click', () => {
+  restartBtn.blur();
+  init();
+});
+
 themeToggle.addEventListener('change', toggleTheme);
 
+resumeBtn.addEventListener('click', () => {
+  resumeBtn.blur();
+  if (paused) togglePause();
+});
+
+pauseRestartBtn.addEventListener('click', () => {
+  pauseRestartBtn.blur();
+  init();
+});
+
+controlsToggle.addEventListener('click', () => {
+  setControlsExpanded(controlsToggle.getAttribute('aria-expanded') !== 'true');
+});
+
+startLevelSelect.addEventListener('change', () => {
+  applyStartLevel(parseInt(startLevelSelect.value, 10));
+  persistStartLevel();
+});
+
 applyTheme(theme);
+fillStartLevelOptions();
+applyStartLevel(startLevel);
 init();
