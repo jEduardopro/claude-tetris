@@ -259,3 +259,45 @@ kbd {
 #restart-btn:hover {
   background: var(--btn-hover-bg);
 }
+
+/* ---- Skins (visual themes) ----
+   The selector reuses the existing kbd/text custom properties, so it follows the
+   light/dark theme automatically. Each skin adds a body class (skin-<name>) used only
+   for the canvas chrome; the block palettes themselves live in SKINS in game.js. */
+.skin-select {
+  background: var(--kbd-bg);
+  color: var(--text-color);
+  border: 1px solid var(--kbd-border);
+  border-radius: 4px;
+  padding: 6px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.skin-select:focus-visible {
+  outline: 1px solid var(--accent-color);
+}
+
+/* Neon: the canvas paints its own black background, the border/glow comes from here. */
+body.skin-neon #board,
+body.skin-neon #next-canvas {
+  background: #05050c;
+  border-color: #2de2e6;
+}
+
+body.skin-neon #board {
+  box-shadow: 0 0 40px rgba(45, 226, 230, 0.35);
+}
+
+/* Pastel: softer, rounder frame. */
+body.skin-pastel #board,
+body.skin-pastel #next-canvas {
+  border-radius: 10px;
+}
+
+/* Pixel art: hard edges, no rounding. */
+body.skin-pixel #board,
+body.skin-pixel #next-canvas {
+  border-radius: 0;
+}
